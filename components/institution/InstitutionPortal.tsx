@@ -5,7 +5,10 @@ import {
   BarChart3,
   CheckCircle2,
   ClipboardList,
+  Download,
   ShieldCheck,
+  Sparkles,
+  Users,
   XCircle,
 } from "lucide-react";
 import { PortalShell } from "@/components/ui/PortalShell";
@@ -27,6 +30,33 @@ interface EnrichedEvidence extends SkillEvidence {
   studentName: string;
 }
 
+interface StudentBreakdownRow {
+  userId: string;
+  name: string;
+  email: string;
+  branch: string;
+  semester: number;
+  cgpa: number;
+  workMode: string;
+  readinessScore: number;
+  gapCount: number;
+  verifiedCount: number;
+  applicationsCount: number;
+}
+
+function downloadCsv(filename: string, rows: string[][]) {
+  const csv = rows
+    .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+    .join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function InstitutionPortal({ initialUser }: { initialUser: User }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -34,9 +64,21 @@ export function InstitutionPortal({ initialUser }: { initialUser: User }) {
 
   const [institutionName, setInstitutionName] = useState("AIIA Consortium");
   const [analytics, setAnalytics] = useState<InstitutionAnalytics | null>(null);
+  const [studentBreakdown, setStudentBreakdown] = useState<StudentBreakdownRow[]>([]);
+  const [studentQuery, setStudentQuery] = useState("");
+  const [auditFilter, setAuditFilter] = useState("");
   const [companies, setCompanies] = useState<EnrichedCompany[]>([]);
   const [evidence, setEvidence] = useState<EnrichedEvidence[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [advisorLoading, setAdvisorLoading] = useState(false);
+  const [advisorResult, setAdvisorResult] = useState<{
+    headline: string;
+    recommendations: Array<{
+      title: string;
+      actionType: string;
+      rationale: string;
+    }>;
+  } | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -54,6 +96,7 @@ export function InstitutionPortal({ initialUser }: { initialUser: User }) {
 
       setInstitutionName(anaData.institution?.name ?? "AIIA Consortium");
       setAnalytics(anaData.analytics);
+      setStudentBreakdown(anaData.studentBreakdown ?? []);
       setCompanies(verData.companies ?? []);
       setEvidence(verData.evidence ?? []);
       setAuditLogs(verData.auditLogs ?? []);
@@ -88,16 +131,65 @@ export function InstitutionPortal({ initialUser }: { initialUser: User }) {
   }
 
   return (
-    <PortalShell user={initialUser} activeRoute="institution" onDataReset={loadAll}>
+    <PortalShell user={initialUser} activeRoute="institution">
       <div className="space-y-6">
         <AnimatedContent trigger="mount" distance={28} duration={0.6}>
         <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs">
-          <h1 className="text-xl font-bold text-neutral-900 sm:text-2xl">
-            Institution Readiness & Verification Dashboard
-          </h1>
-          <p className="mt-1 text-sm text-neutral-600">
-            {institutionName} · Cohort Skill Gaps, Internship Pipeline, Placement Ratios & Audit Logs
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 className="text-xl font-bold text-neutral-900 sm:text-2xl">
+                Institution Readiness & Verification Dashboard
+              </h1>
+              <p className="mt-1 text-sm text-neutral-600">
+                {institutionName} · Cohort Skill Gaps, Internship Pipeline, Placement Ratios & Audit Logs
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCsv("cohort-readiness.csv", [
+                    ["Name", "Email", "Branch", "Semester", "CGPA", "WorkMode", "Readiness%", "SkillGaps", "VerifiedEvidence", "Applications"],
+                    ...studentBreakdown.map((s) => [
+                      s.name,
+                      s.email,
+                      s.branch,
+                      String(s.semester),
+                      String(s.cgpa),
+                      s.workMode,
+                      String(s.readinessScore),
+                      String(s.gapCount),
+                      String(s.verifiedCount),
+                      String(s.applicationsCount),
+                    ]),
+                  ])
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3 py-2 text-xs font-semibold text-neutral-800 hover:bg-neutral-100"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export Cohort CSV
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCsv("audit-logs.csv", [
+                    ["Timestamp", "Action", "Actor", "EntityType", "EntityId"],
+                    ...auditLogs.map((l) => [
+                      l.createdAt,
+                      l.action,
+                      l.actorName ?? l.actorId,
+                      l.entityType,
+                      l.entityId,
+                    ]),
+                  ])
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3 py-2 text-xs font-semibold text-neutral-800 hover:bg-neutral-100"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export Audit CSV
+              </button>
+            </div>
+          </div>
         </section>
         </AnimatedContent>
 
@@ -228,6 +320,68 @@ export function InstitutionPortal({ initialUser }: { initialUser: User }) {
               </div>
             </AnimatedContent>
 
+            {/* AI Cohort Curriculum & FDP Advisor */}
+            <AnimatedContent trigger="scroll" distance={32} duration={0.65}>
+              <section className="rounded-2xl border border-neutral-200 bg-white p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 text-base font-bold text-neutral-900">
+                      <Sparkles className="h-4 w-4 text-neutral-950" />
+                      AI Cohort Curriculum &amp; FDP Advisor
+                    </div>
+                    <p className="text-xs text-neutral-500">
+                      Synthesizes cohort skill gaps against live industry demand into actionable academic interventions.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={advisorLoading}
+                    onClick={async () => {
+                      setAdvisorLoading(true);
+                      setError(null);
+                      try {
+                        const res = await fetch("/api/ai/curriculum-advisor", {
+                          method: "POST",
+                        });
+                        if (res.ok) {
+                          const data = await res.json();
+                          setAdvisorResult(data.advice ?? null);
+                        }
+                      } finally {
+                        setAdvisorLoading(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-950 px-4 py-2 text-xs font-semibold text-white hover:bg-neutral-800 disabled:opacity-50"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    {advisorLoading ? "Analyzing Cohort..." : "Generate AI Action Plan"}
+                  </button>
+                </div>
+
+                {advisorResult ? (
+                  <div className="space-y-3 border-t border-neutral-100 pt-3">
+                    <p className="text-xs font-semibold text-neutral-900">
+                      {advisorResult.headline}
+                    </p>
+                    <div className="grid gap-3 md:grid-cols-3">
+                      {advisorResult.recommendations.map((rec, i) => (
+                        <div
+                          key={i}
+                          className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-xs space-y-1"
+                        >
+                          <span className="inline-block rounded bg-neutral-950 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                            {rec.actionType}
+                          </span>
+                          <div className="font-bold text-neutral-950">{rec.title}</div>
+                          <p className="text-neutral-600">{rec.rationale}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </section>
+            </AnimatedContent>
+
             {/* Verification Queue & Audit Logs */}
             <AnimatedContent
               trigger="scroll"
@@ -296,6 +450,16 @@ export function InstitutionPortal({ initialUser }: { initialUser: User }) {
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
+                        {ev.evidenceUrl ? (
+                          <a
+                            href={ev.evidenceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rounded-md border border-neutral-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-neutral-800 hover:bg-neutral-100"
+                          >
+                            Preview
+                          </a>
+                        ) : null}
                         <span
                           className={`rounded-full px-2 py-0.5 font-semibold uppercase ${
                             ev.status === "verified"
@@ -330,9 +494,29 @@ export function InstitutionPortal({ initialUser }: { initialUser: User }) {
               </div>
 
               <div className="lg:col-span-5 rounded-2xl border border-neutral-200 bg-white p-5 space-y-3">
-                <h2 className="text-base font-bold text-neutral-900">Recent Audit Logs</h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-bold text-neutral-900">Recent Audit Logs</h2>
+                  <input
+                    type="search"
+                    aria-label="Filter audit logs"
+                    value={auditFilter}
+                    onChange={(e) => setAuditFilter(e.target.value)}
+                    placeholder="Filter action or actor..."
+                    className="rounded-lg border border-neutral-300 px-2.5 py-1 text-xs"
+                  />
+                </div>
                 <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
-                  {auditLogs.map((log) => (
+                  {auditLogs
+                    .filter((log) => {
+                      const q = auditFilter.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        log.action.toLowerCase().includes(q) ||
+                        (log.actorName ?? log.actorId).toLowerCase().includes(q) ||
+                        log.entityType.toLowerCase().includes(q)
+                      );
+                    })
+                    .map((log) => (
                     <div
                       key={log.id}
                       className="rounded-lg border border-neutral-200 bg-neutral-50 p-2.5 text-xs"
@@ -350,6 +534,81 @@ export function InstitutionPortal({ initialUser }: { initialUser: User }) {
                   ))}
                 </div>
               </div>
+            </AnimatedContent>
+
+            {/* Student Readiness Drilldown */}
+            <AnimatedContent trigger="scroll" distance={32} duration={0.65}>
+              <section className="rounded-2xl border border-neutral-200 bg-white p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-base font-bold text-neutral-900">
+                    <Users className="h-5 w-5 text-neutral-900" />
+                    Cohort Student Readiness Drilldown ({studentBreakdown.length})
+                  </div>
+                  <input
+                    type="search"
+                    aria-label="Search cohort students"
+                    value={studentQuery}
+                    onChange={(e) => setStudentQuery(e.target.value)}
+                    placeholder="Filter by student or branch..."
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-1.5 text-xs sm:w-64"
+                  />
+                </div>
+
+                {studentBreakdown.length === 0 ? (
+                  <EmptyState
+                    title="No student profiles yet"
+                    description="Students who register and complete onboarding appear here."
+                  />
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-neutral-200 text-neutral-500">
+                          <th className="py-2 pr-3 font-semibold">Student</th>
+                          <th className="py-2 pr-3 font-semibold">Branch / Sem</th>
+                          <th className="py-2 pr-3 font-semibold">CGPA</th>
+                          <th className="py-2 pr-3 font-semibold">Readiness</th>
+                          <th className="py-2 pr-3 font-semibold">Gaps</th>
+                          <th className="py-2 pr-3 font-semibold">Verified</th>
+                          <th className="py-2 font-semibold">Applications</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-100">
+                        {studentBreakdown
+                          .filter((s) => {
+                            const q = studentQuery.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                              s.name.toLowerCase().includes(q) ||
+                              s.branch.toLowerCase().includes(q) ||
+                              s.email.toLowerCase().includes(q)
+                            );
+                          })
+                          .map((s) => (
+                            <tr key={s.userId}>
+                              <td className="py-2.5 pr-3">
+                                <div className="font-bold text-neutral-950">{s.name}</div>
+                                <div className="text-[11px] text-neutral-500">{s.email}</div>
+                              </td>
+                              <td className="py-2.5 pr-3 text-neutral-700">
+                                {s.branch} · Sem {s.semester}
+                              </td>
+                              <td className="py-2.5 pr-3 font-semibold">{s.cgpa}</td>
+                              <td className="py-2.5 pr-3">
+                                <span className="rounded-full bg-neutral-950 px-2 py-0.5 text-[11px] font-bold text-white">
+                                  {s.readinessScore}%
+                                </span>
+                              </td>
+                              <td className="py-2.5 pr-3">{s.gapCount}</td>
+                              <td className="py-2.5 pr-3">{s.verifiedCount}</td>
+                              <td className="py-2.5">{s.applicationsCount}</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
             </AnimatedContent>
           </>
         ) : null}

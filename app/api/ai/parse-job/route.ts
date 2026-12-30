@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb, saveDb } from "@/lib/db/store";
+import { hydrateDbFromSupabase, saveDb } from "@/lib/db/store";
 import { checkRateLimit } from "@/lib/auth/access-control";
 import { extractOpportunitySkills } from "@/lib/ai/gemini";
 
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const result = await extractOpportunitySkills(body.description, db);
   saveDb(db);
 

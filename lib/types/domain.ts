@@ -88,6 +88,7 @@ export interface StudentProfile {
   location: string;
   workMode: WorkMode;
   selfDeclaredSkills: SelfDeclaredSkill[];
+  portfolioPublic?: boolean;
   updatedAt: string;
 }
 
@@ -250,6 +251,8 @@ export interface Application {
   compatibilityScore: number;
   scoreBreakdown: ScoreComponents;
   coverNote?: string;
+  interviewScheduledAt?: string;
+  interviewMeetingUrl?: string;
   academicDetails?: {
     proposalSummary?: string;
     expectedDeliverable?: string;
@@ -305,6 +308,26 @@ export interface Mentorship {
   opportunityId?: string;
   topic: string;
   status: "requested" | "active" | "completed" | "declined";
+  scheduledAt?: string;
+  meetingUrl?: string;
+  createdAt: string;
+}
+
+export interface PortalMessage {
+  id: string;
+  contextType: "application" | "mentorship";
+  contextId: string;
+  senderId: string;
+  senderName: string;
+  senderRole: UserRole;
+  body: string;
+  createdAt: string;
+}
+
+export interface SavedOpportunity {
+  id: string;
+  userId: string;
+  opportunityId: string;
   createdAt: string;
 }
 
@@ -343,5 +366,38 @@ export interface AuditLog {
   entityType: string;
   entityId: string;
   metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export type SubscriptionTier = "free" | "student_pro" | "partner_pro";
+export type BillingCycle = "monthly" | "annual";
+export type PaymentMethodType = "upi" | "card" | "netbanking" | "stripe";
+
+export interface SubscriptionRecord {
+  id: string;
+  userId: string;
+  tier: SubscriptionTier;
+  billingCycle: BillingCycle;
+  status: "active" | "canceled" | "past_due";
+  provider: "sandbox" | "stripe";
+  providerReference?: string;
+  currentPeriodStart: string;
+  currentPeriodEnd: string;
+  updatedAt: string;
+}
+
+export interface PaymentTransaction {
+  id: string;
+  userId: string;
+  tier: Exclude<SubscriptionTier, "free">;
+  billingCycle: BillingCycle;
+  amountInr: number;
+  discountInr: number;
+  promoCode?: string;
+  currency: "INR";
+  paymentMethod: PaymentMethodType;
+  paymentReference: string;
+  invoiceNumber: string;
+  status: "paid" | "failed" | "refunded";
   createdAt: string;
 }

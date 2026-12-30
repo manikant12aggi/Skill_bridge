@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb, saveDb } from "@/lib/db/store";
+import { hydrateDbFromSupabase, saveDb } from "@/lib/db/store";
 import { submitPostOutcomeFeedbackAction } from "@/lib/db/actions";
 import { createFeedbackSchema } from "@/lib/validation/schemas";
 import { validateSkillIds } from "@/lib/skills/taxonomy";
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const result = submitPostOutcomeFeedbackAction(
     user,
     {

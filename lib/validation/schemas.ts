@@ -98,7 +98,9 @@ export const updateApplicationStatusSchema = z.object({
     "selected",
     "rejected",
     "withdrawn",
-  ]),
+  ]).optional(),
+  interviewScheduledAt: z.string().max(120).optional(),
+  interviewMeetingUrl: z.string().max(300).optional(),
 });
 
 export const createFeedbackSchema = z.object({
@@ -154,4 +156,83 @@ export const aiLearningPlanOutputSchema = z.object({
     )
     .min(1)
     .max(10),
+});
+
+export const aiMockInterviewOutputSchema = z.object({
+  questions: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        skillId: z.string().min(2),
+        question: z.string().min(10).max(400),
+        focusArea: z.string().min(3).max(120),
+      })
+    )
+    .min(1)
+    .max(6),
+});
+
+export const aiMockEvalOutputSchema = z.object({
+  overallScore: z.number().int().min(0).max(100),
+  strengths: z.array(z.string().min(3).max(240)).min(1).max(4),
+  improvements: z.array(z.string().min(3).max(240)).min(1).max(4),
+  sampleBetterAnswer: z.string().min(10).max(600),
+});
+
+export const aiResumeSkillsOutputSchema = z.object({
+  skills: z
+    .array(
+      z.object({
+        skillId: z.string().min(2),
+        claimedLevel: z.enum(["Beginner", "Intermediate", "Advanced"]),
+        evidenceNote: z.string().min(3).max(160),
+      })
+    )
+    .max(15),
+});
+
+export const aiCandidateBriefOutputSchema = z.object({
+  summary: z.string().min(10).max(400),
+  topRecommendations: z
+    .array(
+      z.object({
+        candidateName: z.string().min(2).max(120),
+        highlight: z.string().min(5).max(240),
+        interviewFocus: z.string().min(5).max(200),
+      })
+    )
+    .max(5),
+});
+
+export const aiProposalDraftOutputSchema = z.object({
+  draft: z.string().min(20).max(1400),
+  expectedDeliverable: z.string().max(400).optional(),
+});
+
+export const aiPracticeQuestionsOutputSchema = z.object({
+  questions: z
+    .array(
+      z.object({
+        prompt: z.string().min(10).max(400),
+        options: z.array(z.string().min(1).max(200)).min(4).max(4),
+        correctOptionIndex: z.number().int().min(0).max(3),
+        explanation: z.string().min(8).max(350),
+      })
+    )
+    .min(1)
+    .max(5),
+});
+
+export const aiCohortAdvisorOutputSchema = z.object({
+  headline: z.string().min(8).max(240),
+  recommendations: z
+    .array(
+      z.object({
+        title: z.string().min(4).max(140),
+        actionType: z.string().min(2).max(60),
+        rationale: z.string().min(8).max(320),
+      })
+    )
+    .min(1)
+    .max(5),
 });

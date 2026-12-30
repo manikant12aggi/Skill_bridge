@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb, saveDb } from "@/lib/db/store";
+import { hydrateDbFromSupabase, saveDb } from "@/lib/db/store";
 import { canReadApplication, checkRateLimit } from "@/lib/auth/access-control";
 import { applyToOpportunity } from "@/lib/db/actions";
 import { createApplicationSchema } from "@/lib/validation/schemas";
@@ -11,7 +11,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const visible = db.applications
     .filter((app) => canReadApplication(user, app, db))
     .map((app) => {
@@ -57,7 +57,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const result = applyToOpportunity(
     user,
     parsed.data.opportunityId,

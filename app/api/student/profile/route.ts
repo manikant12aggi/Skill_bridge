@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb, saveDb } from "@/lib/db/store";
+import { hydrateDbFromSupabase, saveDb } from "@/lib/db/store";
 import { buildStudentSkillProfile } from "@/lib/matching/engine";
 import { studentOnboardingSchema } from "@/lib/validation/schemas";
 import { validateSkillIds } from "@/lib/skills/taxonomy";
@@ -14,7 +14,7 @@ export async function GET() {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const profile = db.studentProfiles.find((p) => p.userId === user.id);
   const skillProfile = buildStudentSkillProfile(user.id, db);
   const evidence = db.skillEvidence.filter((e) => e.userId === user.id);
@@ -46,7 +46,7 @@ export async function PUT(req: NextRequest) {
     );
   }
 
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const validSkills = validateSkillIds(
     parsed.data.selfDeclaredSkills.map((s) => s.skillId)
   ).valid;

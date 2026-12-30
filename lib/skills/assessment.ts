@@ -5,8 +5,16 @@ import { getSkillById } from "@/lib/skills/taxonomy";
 export function selectAdaptiveQuestions(
   db: PortalDatabase,
   targetRoleIds: string[],
-  limit = 12
+  limit = 12,
+  focusSkillId?: string
 ): AssessmentQuestion[] {
+  if (focusSkillId) {
+    const focused = db.questions.filter((q) => q.skillId === focusSkillId);
+    if (focused.length > 0) {
+      return focused.slice(0, limit);
+    }
+  }
+
   const prioritizedSkills = new Set<string>();
   for (const roleId of targetRoleIds) {
     const role = db.roles.find((r) => r.id === roleId);
@@ -45,6 +53,9 @@ export function gradeAssessmentSubmission(
     questionId: string;
     skillId: string;
     skillName: string;
+    prompt: string;
+    selectedOptionText: string;
+    correctOptionText: string;
     isCorrect: boolean;
     explanation: string;
   }>;
@@ -54,6 +65,9 @@ export function gradeAssessmentSubmission(
     questionId: string;
     skillId: string;
     skillName: string;
+    prompt: string;
+    selectedOptionText: string;
+    correctOptionText: string;
     isCorrect: boolean;
     explanation: string;
   }> = [];
@@ -86,6 +100,9 @@ export function gradeAssessmentSubmission(
       questionId: q.id,
       skillId: q.skillId,
       skillName: getSkillById(q.skillId)?.canonicalName ?? q.skillId,
+      prompt: q.prompt,
+      selectedOptionText: q.options[ans.selectedOptionIndex] ?? "Not answered",
+      correctOptionText: q.options[q.correctOptionIndex] ?? "",
       isCorrect,
       explanation: q.explanation,
     });

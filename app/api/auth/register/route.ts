@@ -76,16 +76,18 @@ export async function POST(req: NextRequest) {
             { status: 409 }
           );
         }
-        return NextResponse.json(
-          { error: signUpError.message || "Registration failed." },
-          { status: 400 }
-        );
+        if (process.env.DEMO_MODE !== "true") {
+          return NextResponse.json(
+            { error: signUpError.message || "Registration failed." },
+            { status: 400 }
+          );
+        }
       }
 
       if (signUpData.user?.id) {
         authId = signUpData.user.id;
       }
-      if (!signUpData.session) {
+      if (!signUpData.session && process.env.DEMO_MODE !== "true") {
         needsEmailVerification = true;
       }
     }

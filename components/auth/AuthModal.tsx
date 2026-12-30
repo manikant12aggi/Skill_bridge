@@ -7,7 +7,7 @@ import { Lock, Mail, User as UserIcon, X } from "lucide-react";
 import { UserRole } from "@/lib/types/domain";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-export type AuthModalMode = "login" | "signup";
+export type AuthModalMode = "login" | "signup" | "forgot";
 
 export function AuthModal({
   open,
@@ -32,14 +32,19 @@ export function AuthModal({
   const [organization, setOrganization] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [showResend, setShowResend] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [duplicateEmail, setDuplicateEmail] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   React.useEffect(() => {
     setMode(initialMode);
     setRole(defaultRole);
     setError(null);
+    setDuplicateEmail(false);
+    setShowResend(false);
     setNotice(null);
     setOauthLoading(false);
 
@@ -63,6 +68,7 @@ export function AuthModal({
   async function handleGoogleSignIn() {
     setError(null);
     setNotice(null);
+    setShowResend(false);
 
     if (googleEnabled === false) {
       setError(
@@ -117,12 +123,63 @@ export function AuthModal({
     }
   }
 
+  async function handleResendVerification() {
+    if (!email.trim()) {
+      setError("Enter your email address first to resend verification.");
+      return;
+    }
+    setError(null);
+    setResending(true);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { error: resendErr } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim().toLowerCase(),
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback?role=${encodeURIComponent(
+            role
+          )}`,
+        },
+      });
+      if (resendErr) {
+        setError(resendErr.message || "Could not resend confirmation email.");
+        return;
+      }
+      setNotice("Confirmation email resent! Please check your inbox and spam folder.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not resend confirmation email.");
+    } finally {
+      setResending(false);
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setDuplicateEmail(false);
+    setShowResend(false);
     setNotice(null);
     setSubmitting(true);
+
     try {
+      if (mode === "forgot") {
+        const supabase = createSupabaseBrowserClient();
+        const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
+          email.trim().toLowerCase(),
+          {
+            redirectTo: `${window.location.origin}/auth/callback?next=/auth/reset-password`,
+          }
+        );
+        if (resetErr) {
+          setError(resetErr.message || "Failed to send password reset email.");
+          return;
+        }
+        setNotice(
+          "Password reset link sent! Check your email to choose a new password."
+        );
+        return;
+      }
+
       const endpoint =
         mode === "login" ? "/api/auth/session" : "/api/auth/register";
       const payload =
@@ -148,6 +205,12 @@ export function AuthModal({
         redirectTo?: string;
       };
       if (!res.ok) {
+        if (res.status === 409 && mode === "signup") {
+          setDuplicateEmail(true);
+        }
+        if (data.error?.toLowerCase().includes("confirm your email")) {
+          setShowResend(true);
+        }
         setError(data.error ?? "Authentication failed.");
         return;
       }
@@ -157,6 +220,7 @@ export function AuthModal({
           data.message ??
             "Confirmation email sent. Please verify your email address, then log in."
         );
+        setShowResend(true);
         setMode("login");
         return;
       }
@@ -193,11 +257,17 @@ export function AuthModal({
 
         <div className="mb-5">
           <h2 id="auth-modal-title" className="text-xl font-bold text-neutral-950">
-            {mode === "login" ? "Log in to your account" : "Create your account"}
+            {mode === "login"
+              ? "Log in to your account"
+              : mode === "forgot"
+              ? "Reset your password"
+              : "Create your account"}
           </h2>
           <p className="mt-1 text-xs text-neutral-500">
             {mode === "login"
               ? "Sign in with Google or your registered email address."
+              : mode === "forgot"
+              ? "Enter your account email and we will send you a recovery link."
               : "Join with Google or email as a student, industry partner, academician, or institution."}
           </p>
         </div>
@@ -208,10 +278,11 @@ export function AuthModal({
             onClick={() => {
               setMode("login");
               setError(null);
+              setDuplicateEmail(false);
               setNotice(null);
             }}
             className={`rounded-lg py-2 transition ${
-              mode === "login"
+              mode === "login" || mode === "forgot"
                 ? "bg-white text-neutral-950 shadow-xs"
                 : "text-neutral-600 hover:text-neutral-950"
             }`}
@@ -223,6 +294,8 @@ export function AuthModal({
             onClick={() => {
               setMode("signup");
               setError(null);
+              setDuplicateEmail(false);
+              setShowResend(false);
               setNotice(null);
             }}
             className={`rounded-lg py-2 transition ${
@@ -231,48 +304,52 @@ export function AuthModal({
                 : "text-neutral-600 hover:text-neutral-950"
             }`}
           >
-            Sign in / Register
+            Create account
           </button>
         </div>
 
-        {/* Google OAuth Button */}
-        <button
-          type="button"
-          onClick={handleGoogleSignIn}
-          disabled={oauthLoading || submitting}
-          className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-900 shadow-2xs transition hover:bg-neutral-50 disabled:opacity-50"
-        >
-          <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
-            <path
-              fill="#4285F4"
-              d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-            />
-            <path
-              fill="#34A853"
-              d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.22 1.18-3.24 0-5.99-2.19-6.97-5.13H1.03v3.14C3.05 21.2 7.21 24 12 24Z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M5.03 14.04A7.2 7.2 0 0 1 4.65 12c0-.71.13-1.4.38-2.04V6.82H1.03A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.03 5.18l4-3.14Z"
-            />
-            <path
-              fill="#EA4335"
-              d="M12 4.83c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.05 2.8 1.03 6.82l4 3.14c.98-2.94 3.73-5.13 6.97-5.13Z"
-            />
-          </svg>
-          {oauthLoading ? "Redirecting to Google..." : "Continue with Google"}
-          {googleEnabled === false ? (
-            <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-medium text-neutral-500">
-              Needs provider setup
-            </span>
-          ) : null}
-        </button>
+        {mode !== "forgot" ? (
+          <>
+            {/* Google OAuth Button */}
+            <button
+              type="button"
+              onClick={handleGoogleSignIn}
+              disabled={oauthLoading || submitting}
+              className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-900 shadow-2xs transition hover:bg-neutral-50 disabled:opacity-50"
+            >
+              <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.22 1.18-3.24 0-5.99-2.19-6.97-5.13H1.03v3.14C3.05 21.2 7.21 24 12 24Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.03 14.04A7.2 7.2 0 0 1 4.65 12c0-.71.13-1.4.38-2.04V6.82H1.03A11.98 11.98 0 0 0 0 12c0 1.94.46 3.77 1.03 5.18l4-3.14Z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.83c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.05 2.8 1.03 6.82l4 3.14c.98-2.94 3.73-5.13 6.97-5.13Z"
+                />
+              </svg>
+              {oauthLoading ? "Redirecting to Google..." : "Continue with Google"}
+              {googleEnabled === false ? (
+                <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-medium text-neutral-500">
+                  Needs provider setup
+                </span>
+              ) : null}
+            </button>
 
-        <div className="my-4 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-neutral-400">
-          <span className="h-px flex-1 bg-neutral-200" />
-          <span>or continue with email</span>
-          <span className="h-px flex-1 bg-neutral-200" />
-        </div>
+            <div className="my-4 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+              <span className="h-px flex-1 bg-neutral-200" />
+              <span>or continue with email</span>
+              <span className="h-px flex-1 bg-neutral-200" />
+            </div>
+          </>
+        ) : null}
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           {mode === "signup" ? (
@@ -368,44 +445,94 @@ export function AuthModal({
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor="auth-password"
-              className="block text-xs font-semibold text-neutral-700"
-            >
-              Password
-            </label>
-            <div className="relative mt-1">
-              <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
-              <input
-                id="auth-password"
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
-                className="w-full rounded-xl border border-neutral-300 bg-white py-2 pl-9 pr-3 text-sm text-neutral-950 focus:border-neutral-950 focus:outline-hidden"
-              />
+          {mode !== "forgot" ? (
+            <div>
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="auth-password"
+                  className="block text-xs font-semibold text-neutral-700"
+                >
+                  Password
+                </label>
+                {mode === "login" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("forgot");
+                      setError(null);
+                      setNotice(null);
+                    }}
+                    className="text-[11px] font-semibold text-neutral-600 hover:text-neutral-950 hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                ) : null}
+              </div>
+              <div className="relative mt-1">
+                <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-neutral-400" />
+                <input
+                  id="auth-password"
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimum 6 characters"
+                  className="w-full rounded-xl border border-neutral-300 bg-white py-2 pl-9 pr-3 text-sm text-neutral-950 focus:border-neutral-950 focus:outline-hidden"
+                />
+              </div>
             </div>
-          </div>
+          ) : null}
 
           {notice ? (
-            <p
+            <div
               role="status"
-              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800"
             >
-              {notice}
-            </p>
+              <span>{notice}</span>
+              {showResend ? (
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={resending}
+                  className="font-bold text-emerald-950 underline underline-offset-2"
+                >
+                  {resending ? "Sending..." : "Resend confirmation"}
+                </button>
+              ) : null}
+            </div>
           ) : null}
 
           {error ? (
-            <p
+            <div
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
             >
-              {error}
-            </p>
+              <span>{error}</span>
+              {duplicateEmail ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("login");
+                    setError(null);
+                    setDuplicateEmail(false);
+                    setNotice("Switched to Login. Enter your password to sign in.");
+                  }}
+                  className="font-bold text-neutral-950 underline underline-offset-2 hover:text-neutral-700"
+                >
+                  Switch to Login →
+                </button>
+              ) : showResend ? (
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={resending}
+                  className="font-bold text-neutral-950 underline underline-offset-2 hover:text-neutral-700"
+                >
+                  {resending ? "Sending..." : "Resend confirmation"}
+                </button>
+              ) : null}
+            </div>
           ) : null}
 
           <button
@@ -417,8 +544,24 @@ export function AuthModal({
               ? "Please wait..."
               : mode === "login"
               ? "Login with Email"
+              : mode === "forgot"
+              ? "Send Password Reset Link"
               : "Create Account with Email"}
           </button>
+
+          {mode === "forgot" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setMode("login");
+                setError(null);
+                setNotice(null);
+              }}
+              className="w-full text-center text-xs font-semibold text-neutral-600 hover:text-neutral-950"
+            >
+              ← Back to Login
+            </button>
+          ) : null}
 
           {mode === "signup" ? (
             <p className="text-center text-[11px] text-neutral-500">

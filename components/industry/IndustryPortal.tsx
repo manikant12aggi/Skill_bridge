@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Building2,
   CheckCircle2,
+  Download,
   MessageSquarePlus,
   PlusCircle,
   Sparkles,
@@ -12,6 +13,8 @@ import {
 import { PortalShell } from "@/components/ui/PortalShell";
 import ContextMeter from "@/components/ui/ContextMeter";
 import AnimatedContent from "@/components/ui/AnimatedContent";
+import { MentorshipPanel } from "@/components/mentorships/MentorshipPanel";
+import { ThreadPanel } from "@/components/messages/ThreadPanel";
 import {
   EmptyState,
   ErrorBanner,
@@ -24,6 +27,7 @@ import {
   MatchResult,
   Opportunity,
   Skill,
+  TargetRole,
   User,
 } from "@/lib/types/domain";
 
@@ -54,6 +58,7 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
   const [posted, setPosted] = useState<PostedOppItem[]>([]);
   const [selectedOppId, setSelectedOppId] = useState<string>("");
   const [skillsCatalog, setSkillsCatalog] = useState<Skill[]>([]);
+  const [rolesCatalog, setRolesCatalog] = useState<TargetRole[]>([]);
 
   // Opportunity builder state
   const [title, setTitle] = useState("");
@@ -62,6 +67,7 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
   const [workMode, setWorkMode] = useState<"remote" | "hybrid" | "onsite">("hybrid");
   const [duration, setDuration] = useState("6 months");
   const [stipend, setStipend] = useState("INR 22,000 / month");
+  const [targetRoleId, setTargetRoleId] = useState("ROLE_HEALTH_DATA_ANALYST");
   const [minCgpa, setMinCgpa] = useState("7.0");
   const [minSem, setMinSem] = useState("5");
   const [description, setDescription] = useState("");
@@ -77,6 +83,20 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
 
   // Feedback state
   const [feedbackAppId, setFeedbackAppId] = useState<string | null>(null);
+  const [openThreadAppId, setOpenThreadAppId] = useState<string | null>(null);
+  const [briefLoading, setBriefLoading] = useState(false);
+  const [shortlistBrief, setShortlistBrief] = useState<{
+    summary: string;
+    topRecommendations: Array<{
+      candidateName: string;
+      highlight: string;
+      interviewFocus: string;
+    }>;
+  } | null>(null);
+  const [aiTelemetry, setAiTelemetry] = useState<{
+    promptTokens: number;
+    outputTokens: number;
+  }>({ promptTokens: 0, outputTokens: 0 });
   const [feedbackSkillId, setFeedbackSkillId] = useState("PROG_SQL");
   const [feedbackScore, setFeedbackScore] = useState("88");
   const [feedbackComment, setFeedbackComment] = useState("");
@@ -85,10 +105,12 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
     setLoading(true);
     setError(null);
     try {
-      const [compRes, oppRes, skillRes] = await Promise.all([
+      const [compRes, oppRes, skillRes, dashRes, telRes] = await Promise.all([
         fetch("/api/industry/company"),
         fetch("/api/opportunities?mine=true"),
         fetch("/api/skills"),
+        fetch("/api/dashboard/overview"),
+        fetch("/api/ai/telemetry"),
       ]);
       if (!compRes.ok || !oppRes.ok) {
         throw new Error("Could not load industry workspace.");
@@ -96,6 +118,8 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
       const compData = await compRes.json();
       const oppData = await oppRes.json();
       const skillData = await skillRes.json();
+      const dashData = dashRes.ok ? await dashRes.json() : { roles: [] };
+      const telData = telRes.ok ? await telRes.json() : { telemetry: null };
 
       setCompany(compData.company ?? null);
       const list = (oppData.opportunities ?? []) as PostedOppItem[];
@@ -104,6 +128,13 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
         setSelectedOppId(list[0].opportunity.id);
       }
       setSkillsCatalog(skillData.skills ?? []);
+      setRolesCatalog(dashData.roles ?? []);
+      if (telData.telemetry) {
+        setAiTelemetry({
+          promptTokens: telData.telemetry.promptTokens ?? 0,
+          outputTokens: telData.telemetry.outputTokens ?? 0,
+        });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load industry data.");
     } finally {
@@ -174,7 +205,7 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
         workMode,
         duration,
         stipendOrPay: stipend,
-        targetRoleId: "ROLE_HEALTH_DATA_ANALYST",
+        targetRoleId,
         eligibility: {
           minCgpa: Number(minCgpa),
           minSemester: Number(minSem),
@@ -239,7 +270,7 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
   const activeOpp = posted.find((p) => p.opportunity.id === selectedOppId) ?? posted[0];
 
   return (
-    <PortalShell user={initialUser} activeRoute="industry" onDataReset={loadAll}>
+    <PortalShell user={initialUser} activeRoute="industry">
       <div className="space-y-6">
         <AnimatedContent trigger="mount" distance={28} duration={0.6}>
         <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs">
@@ -401,6 +432,25 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
                   />
                 </div>
               </div>
+              {rolesCatalog.length > 0 ? (
+                <div>
+                  <label htmlFor="opp-role" className="block text-xs font-semibold text-neutral-700">
+                    Target Role Benchmark
+                  </label>
+                  <select
+                    id="opp-role"
+                    value={targetRoleId}
+                    onChange={(e) => setTargetRoleId(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-sm"
+                  >
+                    {rolesCatalog.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
               <div>
                 <div className="flex items-center justify-between">
                   <label htmlFor="opp-desc" className="block text-xs font-semibold text-neutral-700">
@@ -447,8 +497,12 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
                         tokens: Math.max(1, skillsCatalog.length) * 38,
                       },
                       {
-                        label: "Schema & Guardrails",
-                        tokens: 640,
+                        label: "Live AI Prompts",
+                        tokens: aiTelemetry.promptTokens,
+                      },
+                      {
+                        label: "Live AI Output",
+                        tokens: aiTelemetry.outputTokens,
                       },
                     ]}
                   />
@@ -462,26 +516,48 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
                     <span className="text-[11px] font-medium text-neutral-900">{extractProvenance}</span>
                   ) : null}
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="space-y-1.5">
                   {selectedSkills.map((s) => (
-                    <span
+                    <div
                       key={s.skillId}
-                      className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-1 text-xs font-medium text-neutral-800 ring-1 ring-neutral-200"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs font-medium text-neutral-800 ring-1 ring-neutral-200"
                     >
-                      {s.skillId} ({s.requiredLevel})
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelectedSkills((prev) =>
-                            prev.filter((item) => item.skillId !== s.skillId)
-                          )
-                        }
-                        className="text-neutral-400 hover:text-rose-600"
-                        aria-label={`Remove ${s.skillId}`}
-                      >
-                        ×
-                      </button>
-                    </span>
+                      <span>{s.skillId}</span>
+                      <div className="flex items-center gap-2">
+                        <label className="text-[11px] text-neutral-500">
+                          Lvl
+                          <input
+                            type="number"
+                            min={10}
+                            max={100}
+                            value={s.requiredLevel}
+                            onChange={(e) => {
+                              const nextVal = Math.max(10, Math.min(100, Number(e.target.value) || 50));
+                              setSelectedSkills((prev) =>
+                                prev.map((item) =>
+                                  item.skillId === s.skillId
+                                    ? { ...item, requiredLevel: nextVal }
+                                    : item
+                                )
+                              );
+                            }}
+                            className="ml-1 w-14 rounded border border-neutral-300 px-1.5 py-0.5 text-xs"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedSkills((prev) =>
+                              prev.filter((item) => item.skillId !== s.skillId)
+                            )
+                          }
+                          className="text-neutral-400 hover:text-rose-600"
+                          aria-label={`Remove ${s.skillId}`}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
                   ))}
                 </div>
                 <select
@@ -523,19 +599,141 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
                     <Users className="h-5 w-5 text-neutral-900" />
                     Ranked Candidates (Deterministic Score + Verified Evidence)
                   </div>
-                  <select
-                    aria-label="Select posted opportunity"
-                    value={activeOpp?.opportunity.id ?? ""}
-                    onChange={(e) => setSelectedOppId(e.target.value)}
-                    className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium"
-                  >
-                    {posted.map((item) => (
-                      <option key={item.opportunity.id} value={item.opportunity.id}>
-                        {item.opportunity.title}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label="Select posted opportunity"
+                      value={activeOpp?.opportunity.id ?? ""}
+                      onChange={(e) => setSelectedOppId(e.target.value)}
+                      className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium"
+                    >
+                      {posted.map((item) => (
+                        <option key={item.opportunity.id} value={item.opportunity.id}>
+                          {item.opportunity.title} ({item.opportunity.status})
+                        </option>
+                      ))}
+                    </select>
+                    {activeOpp ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={briefLoading}
+                          onClick={async () => {
+                            setBriefLoading(true);
+                            setError(null);
+                            try {
+                              const res = await fetch("/api/ai/candidate-brief", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  opportunityId: activeOpp.opportunity.id,
+                                }),
+                              });
+                              if (res.ok) {
+                                const data = await res.json();
+                                setShortlistBrief(data.brief ?? null);
+                              }
+                            } finally {
+                              setBriefLoading(false);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-neutral-950 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800 disabled:opacity-50"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                          {briefLoading ? "Summarizing..." : "AI Shortlist Brief"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const nextStatus =
+                              activeOpp.opportunity.status === "open" ? "closed" : "open";
+                            const res = await fetch(
+                              `/api/opportunities/${activeOpp.opportunity.id}`,
+                              {
+                                method: "PATCH",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ status: nextStatus }),
+                              }
+                            );
+                            if (res.ok) {
+                              setSuccess(
+                                `Opportunity "${activeOpp.opportunity.title}" marked as ${nextStatus}.`
+                              );
+                              await loadAll();
+                            }
+                          }}
+                          className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-100"
+                        >
+                          {activeOpp.opportunity.status === "open" ? "Close Listing" : "Reopen"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const rows = [
+                              ["Name", "Branch", "Semester", "CGPA", "Eligible", "MatchScore", "VerifiedEvidence", "Status"],
+                              ...activeOpp.candidates.map((c) => [
+                                c.name,
+                                c.branch,
+                                String(c.semester),
+                                String(c.cgpa),
+                                c.match.eligible ? "Yes" : "No",
+                                String(c.match.score),
+                                String(c.verifiedEvidenceCount),
+                                c.applicationStatus ?? "Not applied",
+                              ]),
+                            ];
+                            const csv = rows
+                              .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+                              .join("\n");
+                            const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement("a");
+                            a.href = url;
+                            a.download = `candidates-${activeOpp.opportunity.id}.csv`;
+                            a.click();
+                            URL.revokeObjectURL(url);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-100"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          CSV
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
                 </div>
+
+                {shortlistBrief ? (
+                  <div className="rounded-xl border border-neutral-300 bg-neutral-50 p-4 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-bold text-neutral-950">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        AI Shortlist Brief &amp; Interview Guide
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShortlistBrief(null)}
+                        className="text-neutral-500 hover:text-neutral-950"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                    <p className="text-neutral-700">{shortlistBrief.summary}</p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {shortlistBrief.topRecommendations.map((rec, i) => (
+                        <div
+                          key={i}
+                          className="rounded-lg border border-neutral-200 bg-white p-2.5 space-y-1"
+                        >
+                          <div className="font-bold text-neutral-950">{rec.candidateName}</div>
+                          <div className="text-neutral-700">{rec.highlight}</div>
+                          <div className="text-[11px] text-neutral-500">
+                            Interview focus: {rec.interviewFocus}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
 
                 {!activeOpp ? (
                   <EmptyState
@@ -600,6 +798,19 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
                                 </select>
                                 <button
                                   type="button"
+                                  onClick={() =>
+                                    setOpenThreadAppId(
+                                      openThreadAppId === c.applicationId! ? null : c.applicationId!
+                                    )
+                                  }
+                                  className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-100"
+                                >
+                                  {openThreadAppId === c.applicationId!
+                                    ? "Hide Thread"
+                                    : "Message / Schedule"}
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() => setFeedbackAppId(c.applicationId!)}
                                   className="flex items-center gap-1 rounded-lg bg-neutral-950 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800"
                                 >
@@ -613,6 +824,29 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
                           </div>
                         </div>
                         <p className="text-xs text-neutral-600">{c.match.summaryReason}</p>
+                        {c.applicationId && openThreadAppId === c.applicationId ? (
+                          <ThreadPanel
+                            contextType="application"
+                            contextId={c.applicationId}
+                            title={`Candidate Thread · ${c.name}`}
+                            canSchedule={true}
+                            onSaveSchedule={async (interviewScheduledAt, interviewMeetingUrl) => {
+                              const res = await fetch(`/api/applications/${c.applicationId}`, {
+                                method: "PATCH",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  status: "interview",
+                                  interviewScheduledAt,
+                                  interviewMeetingUrl,
+                                }),
+                              });
+                              if (res.ok) {
+                                setSuccess(`Interview scheduled for ${c.name}.`);
+                                await loadAll();
+                              }
+                            }}
+                          />
+                        ) : null}
                       </div>
                     ))}
                   </div>
@@ -685,6 +919,12 @@ export function IndustryPortal({ initialUser }: { initialUser: User }) {
                 </form>
               ) : null}
             </div>
+          </AnimatedContent>
+        ) : null}
+
+        {!loading ? (
+          <AnimatedContent trigger="scroll" distance={28} duration={0.6}>
+            <MentorshipPanel onStatusChanged={(msg) => setSuccess(msg)} />
           </AnimatedContent>
         ) : null}
       </div>

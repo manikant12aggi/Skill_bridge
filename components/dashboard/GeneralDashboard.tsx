@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -61,6 +61,26 @@ export function GeneralDashboard({
   const [skillQuery, setSkillQuery] = useState("");
   const [oppQuery, setOppQuery] = useState("");
   const [selectedContextItem, setSelectedContextItem] = useState<ContextItem | null>(null);
+  const [aiTelemetry, setAiTelemetry] = useState<{
+    promptTokens: number;
+    outputTokens: number;
+    liveCalls: number;
+  }>({ promptTokens: 0, outputTokens: 0, liveCalls: 0 });
+
+  useEffect(() => {
+    fetch("/api/ai/telemetry")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (res?.telemetry) {
+          setAiTelemetry({
+            promptTokens: res.telemetry.promptTokens ?? 0,
+            outputTokens: res.telemetry.outputTokens ?? 0,
+            liveCalls: res.telemetry.liveCalls ?? 0,
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   function promptRoleAuth(role: Exclude<UserRole, "platform_admin">) {
     setDefaultRole(role);
@@ -73,9 +93,19 @@ export function GeneralDashboard({
       { label: "Skill Taxonomy", tokens: data.metrics.canonicalSkills * 480 },
       { label: "Opportunities", tokens: Math.max(1, data.metrics.openOpportunities) * 1850 },
       { label: "Role Benchmarks", tokens: Math.max(1, data.roles.length) * 1240 },
-      { label: "Instructions", tokens: 3120 },
+      {
+        label: `Live Gemini (${aiTelemetry.liveCalls} calls)`,
+        tokens: aiTelemetry.promptTokens + aiTelemetry.outputTokens || 3120,
+      },
     ],
-    [data.metrics.canonicalSkills, data.metrics.openOpportunities, data.roles.length]
+    [
+      data.metrics.canonicalSkills,
+      data.metrics.openOpportunities,
+      data.roles.length,
+      aiTelemetry.liveCalls,
+      aiTelemetry.promptTokens,
+      aiTelemetry.outputTokens,
+    ]
   );
 
   const categoryBreakdown = useMemo(
@@ -172,30 +202,38 @@ export function GeneralDashboard({
                 Real-time platform metrics, active opportunities, target roles, and the canonical skill taxonomy.
               </p>
             </div>
-            {!user ? (
-              <div className="flex flex-wrap gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode("login");
-                    setAuthOpen(true);
-                  }}
-                  className="rounded-xl border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-900 transition hover:bg-neutral-100"
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link
+                href="/interview-coach"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-900 transition hover:bg-neutral-100"
+              >
+                <Sparkles className="h-4 w-4" />
+                AI Interview Coach
+              </Link>
+              <Link
+                href="/pricing"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-900 transition hover:bg-neutral-100"
+              >
+                Premium Plans
+              </Link>
+              {user ? (
+                <Link
+                  href={
+                    user.role === "student"
+                      ? "/student"
+                      : user.role === "industry"
+                      ? "/industry"
+                      : user.role === "academic"
+                      ? "/academic"
+                      : "/institution"
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-neutral-800"
                 >
-                  Login
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode("signup");
-                    setAuthOpen(true);
-                  }}
-                  className="rounded-xl bg-neutral-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-neutral-800"
-                >
-                  Sign in / Create Account
-                </button>
-              </div>
-            ) : null}
+                  Open My Workspace
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              ) : null}
+            </div>
           </div>
         </section>
         </AnimatedContent>
@@ -350,54 +388,35 @@ export function GeneralDashboard({
           </div>
         </AnimatedContent>
 
-        {/* Role Workspaces */}
-        <section className="space-y-4">
-          <h2 className="text-lg font-bold text-neutral-950">Role Workspaces</h2>
-          <AnimatedContent
-            trigger="scroll"
-            distance={36}
-            duration={0.65}
-            stagger={0.06}
-            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-          >
-            {modules.map((m) => {
-              const Icon = m.icon;
-              const canAccess =
-                user &&
-                (user.role === m.role || user.role === "platform_admin");
-              return (
-                <div
-                  key={m.role}
-                  className="flex flex-col justify-between rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-neutral-950"
-                >
-                  <div>
-                    <div className="flex items-center justify-between">
+        {/* Role Workspaces (shown for guests) */}
+        {!user ? (
+          <section className="space-y-4">
+            <h2 className="text-lg font-bold text-neutral-950">Role Workspaces</h2>
+            <AnimatedContent
+              trigger="scroll"
+              distance={36}
+              duration={0.65}
+              stagger={0.06}
+              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            >
+              {modules.map((m) => {
+                const Icon = m.icon;
+                return (
+                  <div
+                    key={m.role}
+                    className="flex flex-col justify-between rounded-2xl border border-neutral-200 bg-white p-5 shadow-xs transition hover:-translate-y-0.5 hover:border-neutral-950"
+                  >
+                    <div>
                       <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-neutral-950 text-white">
                         <Icon className="h-5 w-5" />
                       </span>
-                      {canAccess ? (
-                        <span className="rounded-full bg-neutral-950 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                          Active Role
-                        </span>
-                      ) : null}
+                      <h3 className="mt-3 text-base font-bold text-neutral-950">
+                        {m.title}
+                      </h3>
+                      <p className="mt-1.5 text-xs leading-relaxed text-neutral-600">
+                        {m.subtitle}
+                      </p>
                     </div>
-                    <h3 className="mt-3 text-base font-bold text-neutral-950">
-                      {m.title}
-                    </h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-neutral-600">
-                      {m.subtitle}
-                    </p>
-                  </div>
-
-                  {canAccess ? (
-                    <Link
-                      href={m.href}
-                      className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-neutral-950 hover:underline"
-                    >
-                      Open Workspace
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  ) : (
                     <button
                       type="button"
                       onClick={() => promptRoleAuth(m.role)}
@@ -406,12 +425,12 @@ export function GeneralDashboard({
                       Sign up as {m.title.split(" ")[0]}
                       <ArrowRight className="h-3.5 w-3.5" />
                     </button>
-                  )}
-                </div>
-              );
-            })}
-          </AnimatedContent>
-        </section>
+                  </div>
+                );
+              })}
+            </AnimatedContent>
+          </section>
+        ) : null}
 
         {/* Live Opportunities Directory */}
         <AnimatedContent trigger="scroll" distance={36} duration={0.65}>
@@ -530,30 +549,24 @@ export function GeneralDashboard({
             </div>
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredSkills.slice(0, 18).map((skill) => (
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredSkills.slice(0, 12).map((skill) => (
               <div
                 key={skill.id}
-                className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-xs"
+                className="flex items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2.5 text-xs"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-neutral-950">{skill.canonicalName}</span>
-                  <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-neutral-800 ring-1 ring-neutral-200">
-                    {skill.category}
-                  </span>
-                </div>
-                <div className="mt-1 text-[11px] text-neutral-500">
-                  ID: <code>{skill.id}</code>
-                  {skill.synonyms.length > 0
-                    ? ` · Aliases: ${skill.synonyms.slice(0, 3).join(", ")}`
-                    : ""}
-                </div>
+                <span className="truncate font-bold text-neutral-950">
+                  {skill.canonicalName}
+                </span>
+                <span className="shrink-0 rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-neutral-800 ring-1 ring-neutral-200">
+                  {skill.category}
+                </span>
               </div>
             ))}
           </div>
-          {filteredSkills.length > 18 ? (
+          {filteredSkills.length > 12 ? (
             <p className="text-xs text-neutral-500">
-              Showing 18 of {filteredSkills.length} matching skills. Use the search or category filter to narrow results.
+              Showing 12 of {filteredSkills.length} matching skills. Use the search or category filter to narrow results.
             </p>
           ) : null}
         </section>

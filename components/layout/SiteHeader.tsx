@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Crown,
   LayoutDashboard,
   LogIn,
   LogOut,
@@ -14,6 +15,12 @@ import {
 } from "lucide-react";
 import { User } from "@/lib/types/domain";
 import { AuthModal, AuthModalMode } from "@/components/auth/AuthModal";
+import {
+  LogoutConfirmModal,
+  performWebsiteLogout,
+} from "@/components/auth/LogoutConfirmModal";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { CommandPalette } from "@/components/search/CommandPalette";
 
 function roleHomePath(role: User["role"]): string {
   switch (role) {
@@ -34,12 +41,36 @@ export function SiteHeader({
   activePage = "home",
 }: {
   user: User | null;
-  activePage?: "home" | "dashboard" | "student" | "industry" | "institution" | "academic" | "legal";
+  activePage?:
+    | "home"
+    | "dashboard"
+    | "interview-coach"
+    | "pricing"
+    | "admin"
+    | "student"
+    | "industry"
+    | "institution"
+    | "academic"
+    | "profile"
+    | "legal";
 }) {
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthModalMode>("login");
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [planTier, setPlanTier] = useState<"free" | "student_pro" | "partner_pro">("free");
+
+  useEffect(() => {
+    if (!user) return;
+    fetch("/api/billing")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (res?.tier) setPlanTier(res.tier);
+      })
+      .catch(() => {});
+  }, [user]);
 
   function openAuth(mode: AuthModalMode) {
     setAuthMode(mode);
@@ -47,16 +78,24 @@ export function SiteHeader({
     setMobileOpen(false);
   }
 
-  async function handleLogout() {
-    await fetch("/api/auth/session", { method: "DELETE" });
-    setMobileOpen(false);
-    router.push("/");
-    router.refresh();
+  async function confirmLogout() {
+    setLoggingOut(true);
+    try {
+      await performWebsiteLogout();
+      setLogoutConfirmOpen(false);
+      setMobileOpen(false);
+      router.push("/?loggedOut=1");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   const links = [
     { id: "home", label: "Home", href: "/" },
     { id: "dashboard", label: "Dashboard", href: "/dashboard" },
+    { id: "interview-coach", label: "Interview Coach", href: "/interview-coach" },
+    { id: "pricing", label: "Pricing", href: "/pricing" },
     ...(user
       ? [
           {
@@ -67,6 +106,10 @@ export function SiteHeader({
             label: "My Workspace",
             href: roleHomePath(user.role),
           },
+          { id: "profile", label: "Profile", href: "/profile" },
+          ...(user.role === "platform_admin"
+            ? [{ id: "admin", label: "Admin", href: "/admin" }]
+            : []),
         ]
       : []),
   ];
@@ -109,9 +152,15 @@ export function SiteHeader({
           </nav>
 
           <div className="hidden items-center gap-2.5 md:flex">
+            <CommandPalette user={user} variant="light" />
             {user ? (
               <>
-                <div className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs">
+                <NotificationBell variant="light" />
+                <Link
+                  href="/profile"
+                  title="View and update profile"
+                  className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs transition hover:border-neutral-400 hover:bg-neutral-100"
+                >
                   <ShieldCheck className="h-3.5 w-3.5 text-neutral-900" />
                   <span className="max-w-[140px] truncate font-semibold text-neutral-900">
                     {user.name}
@@ -119,7 +168,13 @@ export function SiteHeader({
                   <span className="rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold uppercase text-neutral-700 ring-1 ring-neutral-200">
                     {user.role.replace("_", " ")}
                   </span>
-                </div>
+                  {planTier !== "free" ? (
+                    <span className="inline-flex items-center gap-0.5 rounded-md bg-neutral-950 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-white">
+                      <Crown className="h-2.5 w-2.5" />
+                      PRO
+                    </span>
+                  ) : null}
+                </Link>
                 <Link
                   href={roleHomePath(user.role)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-950 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-neutral-800"
@@ -129,7 +184,7 @@ export function SiteHeader({
                 </Link>
                 <button
                   type="button"
-                  onClick={handleLogout}
+                  onClick={() => setLogoutConfirmOpen(true)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3 py-2 text-xs font-semibold text-neutral-800 transition hover:bg-neutral-100"
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -152,7 +207,7 @@ export function SiteHeader({
                   className="inline-flex items-center gap-1.5 rounded-xl bg-neutral-950 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-neutral-800"
                 >
                   <UserPlus className="h-4 w-4" />
-                  Sign in
+                  Sign up
                 </button>
               </>
             )}
@@ -190,7 +245,10 @@ export function SiteHeader({
               {user ? (
                 <button
                   type="button"
-                  onClick={handleLogout}
+                  onClick={() => {
+                    setMobileOpen(false);
+                    setLogoutConfirmOpen(true);
+                  }}
                   className="flex-1 rounded-xl border border-neutral-300 py-2 text-sm font-semibold text-neutral-800"
                 >
                   Log out ({user.name})
@@ -209,7 +267,7 @@ export function SiteHeader({
                     onClick={() => openAuth("signup")}
                     className="flex-1 rounded-xl bg-neutral-950 py-2 text-sm font-semibold text-white"
                   >
-                    Sign in
+                    Sign up
                   </button>
                 </>
               )}
@@ -222,6 +280,13 @@ export function SiteHeader({
         open={authOpen}
         initialMode={authMode}
         onClose={() => setAuthOpen(false)}
+      />
+
+      <LogoutConfirmModal
+        open={logoutConfirmOpen}
+        loading={loggingOut}
+        onCancel={() => setLogoutConfirmOpen(false)}
+        onConfirm={confirmLogout}
       />
     </>
   );

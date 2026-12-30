@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb, saveDb } from "@/lib/db/store";
+import { hydrateDbFromSupabase, saveDb } from "@/lib/db/store";
 import { validateSkillIds } from "@/lib/skills/taxonomy";
 
 export async function GET() {
@@ -11,7 +11,7 @@ export async function GET() {
   if (user.role !== "academic" && user.role !== "platform_admin") {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const profile = db.facultyProfiles.find((p) => p.userId === user.id) ?? null;
   const opportunities = db.opportunities.filter(
     (o) => o.status === "open" && (o.audience === "academic" || o.audience === "both")
@@ -37,7 +37,7 @@ export async function PUT(req: NextRequest) {
     experienceYears?: number;
   };
 
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const validSkills = validateSkillIds(body.skills ?? []).valid;
   let profile = db.facultyProfiles.find((p) => p.userId === user.id);
   const now = new Date().toISOString();

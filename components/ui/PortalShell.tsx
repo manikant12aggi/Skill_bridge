@@ -6,16 +6,25 @@ import { useRouter } from "next/navigation";
 import {
   Award,
   Building2,
+  Crown,
   GraduationCap,
   Home,
   LayoutDashboard,
   LogOut,
   Menu,
   ShieldCheck,
+  Sparkles,
+  User as UserIcon,
   X,
 } from "lucide-react";
 import { User } from "@/lib/types/domain";
 import { SiteFooter } from "@/components/layout/SiteFooter";
+import {
+  LogoutConfirmModal,
+  performWebsiteLogout,
+} from "@/components/auth/LogoutConfirmModal";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { CommandPalette } from "@/components/search/CommandPalette";
 
 export function PortalShell({
   user,
@@ -24,16 +33,24 @@ export function PortalShell({
 }: {
   user: User;
   activeRoute: "student" | "industry" | "institution" | "academic";
-  onDataReset?: () => void;
   children: React.ReactNode;
 }) {
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
-  async function handleSignOut() {
-    await fetch("/api/auth/session", { method: "DELETE" });
-    router.push("/");
-    router.refresh();
+  async function confirmSignOut() {
+    setLoggingOut(true);
+    try {
+      await performWebsiteLogout();
+      setLogoutConfirmOpen(false);
+      setMobileOpen(false);
+      router.push("/?loggedOut=1");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   const workspaceLink = {
@@ -87,19 +104,46 @@ export function PortalShell({
               <WorkspaceIcon className="h-4 w-4" />
               {workspaceLink.label}
             </Link>
+            <Link
+              href="/interview-coach"
+              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950"
+            >
+              <Sparkles className="h-4 w-4" />
+              Interview Coach
+            </Link>
+            <Link
+              href="/pricing"
+              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950"
+            >
+              <Crown className="h-4 w-4" />
+              Pricing
+            </Link>
+            <Link
+              href="/profile"
+              className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950"
+            >
+              <UserIcon className="h-4 w-4" />
+              Profile
+            </Link>
           </nav>
 
           <div className="hidden items-center gap-2.5 md:flex">
-            <div className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs">
+            <CommandPalette user={user} variant="light" />
+            <NotificationBell variant="light" />
+            <Link
+              href="/profile"
+              title="View and update profile"
+              className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs transition hover:border-neutral-400 hover:bg-neutral-100"
+            >
               <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-neutral-900" />
               <div className="max-w-[160px] truncate">
                 <span className="font-semibold text-neutral-900">{user.name}</span>
                 <span className="ml-1.5 text-neutral-500">({user.role.replace("_", " ")})</span>
               </div>
-            </div>
+            </Link>
             <button
               type="button"
-              onClick={handleSignOut}
+              onClick={() => setLogoutConfirmOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-800 hover:bg-neutral-100 hover:text-neutral-950"
             >
               <LogOut className="h-3.5 w-3.5" />
@@ -125,7 +169,10 @@ export function PortalShell({
               </span>
               <button
                 type="button"
-                onClick={handleSignOut}
+                onClick={() => {
+                  setMobileOpen(false);
+                  setLogoutConfirmOpen(true);
+                }}
                 className="font-semibold text-neutral-950 underline"
               >
                 Log out
@@ -144,7 +191,28 @@ export function PortalShell({
                 onClick={() => setMobileOpen(false)}
                 className="rounded-lg border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-700"
               >
-                General Dashboard
+                Dashboard
+              </Link>
+              <Link
+                href="/interview-coach"
+                onClick={() => setMobileOpen(false)}
+                className="rounded-lg border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-700"
+              >
+                Interview Coach
+              </Link>
+              <Link
+                href="/pricing"
+                onClick={() => setMobileOpen(false)}
+                className="rounded-lg border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-700"
+              >
+                Pricing
+              </Link>
+              <Link
+                href="/profile"
+                onClick={() => setMobileOpen(false)}
+                className="rounded-lg border border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-700"
+              >
+                Profile
               </Link>
             </div>
           </div>
@@ -154,6 +222,13 @@ export function PortalShell({
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
 
       <SiteFooter />
+
+      <LogoutConfirmModal
+        open={logoutConfirmOpen}
+        loading={loggingOut}
+        onCancel={() => setLogoutConfirmOpen(false)}
+        onConfirm={confirmSignOut}
+      />
     </div>
   );
 }

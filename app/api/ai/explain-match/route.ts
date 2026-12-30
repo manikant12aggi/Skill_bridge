@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb, saveDb } from "@/lib/db/store";
+import { hydrateDbFromSupabase, saveDb } from "@/lib/db/store";
 import { checkRateLimit } from "@/lib/auth/access-control";
 import {
   buildStudentSkillProfile,
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "opportunityId is required." }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const profile = db.studentProfiles.find((p) => p.userId === user.id);
   const opportunity = db.opportunities.find((o) => o.id === body.opportunityId);
   if (!profile || !opportunity) {

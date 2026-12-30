@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb, saveDb } from "@/lib/db/store";
+import { hydrateDbFromSupabase, saveDb } from "@/lib/db/store";
 import { verifyQueueEntityAction } from "@/lib/db/actions";
 import { verificationDecisionSchema } from "@/lib/validation/schemas";
 
@@ -23,7 +23,7 @@ export async function PATCH(
     );
   }
 
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const result = verifyQueueEntityAction(
     user,
     parsed.data.entityType,

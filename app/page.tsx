@@ -8,9 +8,9 @@ export const dynamic = "force-dynamic";
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ authError?: string }>;
+  searchParams: Promise<{ authError?: string; loggedOut?: string }>;
 }) {
-  const [{ authError }, db, user] = await Promise.all([
+  const [{ authError, loggedOut }, db, user] = await Promise.all([
     searchParams,
     hydrateDbFromSupabase(),
     getCurrentUser(),
@@ -24,5 +24,12 @@ export default async function HomePage({
     verifiedEvidence: db.skillEvidence.filter((e) => e.status === "verified").length,
   };
 
-  return <LandingHome user={user} metrics={metrics} initialAuthError={authError} />;
+  return (
+    <LandingHome
+      user={user}
+      metrics={metrics}
+      initialAuthError={authError}
+      initialLoggedOut={loggedOut === "1"}
+    />
+  );
 }

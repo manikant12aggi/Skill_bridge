@@ -18,6 +18,12 @@ import {
 } from "lucide-react";
 import { User } from "@/lib/types/domain";
 import { AuthModal, AuthModalMode } from "@/components/auth/AuthModal";
+import {
+  LogoutConfirmModal,
+  performWebsiteLogout,
+} from "@/components/auth/LogoutConfirmModal";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { CommandPalette } from "@/components/search/CommandPalette";
 import SwarmCursor from "@/components/ui/SwarmCursor";
 import AnimatedContent from "@/components/ui/AnimatedContent";
 
@@ -84,24 +90,40 @@ export function LandingHome({
   user,
   metrics,
   initialAuthError,
+  initialLoggedOut = false,
 }: {
   user: User | null;
   metrics: LandingMetrics;
   initialAuthError?: string;
+  initialLoggedOut?: boolean;
 }) {
   const router = useRouter();
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthModalMode>("signup");
   const [authError, setAuthError] = useState<string | null>(initialAuthError ?? null);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutNotice, setLogoutNotice] = useState<string | null>(
+    initialLoggedOut && !user ? "You are logout from the website." : null
+  );
 
   function openAuth(mode: AuthModalMode) {
     setAuthMode(mode);
+    setLogoutNotice(null);
     setAuthOpen(true);
   }
 
-  async function handleLogout() {
-    await fetch("/api/auth/session", { method: "DELETE" });
-    router.refresh();
+  async function confirmLogout() {
+    setLoggingOut(true);
+    try {
+      await performWebsiteLogout();
+      setLogoutConfirmOpen(false);
+      setLogoutNotice("You are logout from the website.");
+      router.push("/?loggedOut=1");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   return (
@@ -144,6 +166,7 @@ export function LandingHome({
               </Link>
 
               <div className="flex items-center gap-2.5">
+                <CommandPalette user={user} variant="dark" />
                 <Link
                   href="/dashboard"
                   className="hidden rounded-xl px-3.5 py-2 text-xs font-semibold text-neutral-300 transition hover:bg-white/10 hover:text-white sm:inline-flex"
@@ -153,7 +176,12 @@ export function LandingHome({
 
                 {user ? (
                   <>
-                    <div className="hidden items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs md:flex">
+                    <NotificationBell variant="dark" />
+                    <Link
+                      href="/profile"
+                      title="View and update profile"
+                      className="hidden items-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 text-xs transition hover:border-white/30 hover:bg-white/10 md:flex"
+                    >
                       <ShieldCheck className="h-3.5 w-3.5 text-white" />
                       <span className="max-w-[130px] truncate font-semibold text-white">
                         {user.name}
@@ -161,7 +189,13 @@ export function LandingHome({
                       <span className="rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-neutral-200">
                         {user.role.replace("_", " ")}
                       </span>
-                    </div>
+                    </Link>
+                    <Link
+                      href="/profile"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/5 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/10 md:hidden"
+                    >
+                      Profile
+                    </Link>
                     <Link
                       href={roleHomePath(user.role)}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-neutral-950 transition hover:bg-neutral-200"
@@ -171,7 +205,7 @@ export function LandingHome({
                     </Link>
                     <button
                       type="button"
-                      onClick={handleLogout}
+                      onClick={() => setLogoutConfirmOpen(true)}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/5 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
                     >
                       <LogOut className="h-3.5 w-3.5" />
@@ -194,7 +228,7 @@ export function LandingHome({
                       className="inline-flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-bold text-neutral-950 transition hover:bg-neutral-200 sm:text-sm"
                     >
                       <UserPlus className="h-4 w-4" />
-                      Sign in
+                      Sign up
                     </button>
                   </>
                 )}
@@ -220,6 +254,22 @@ export function LandingHome({
                 <Sparkles className="h-3.5 w-3.5 text-white" />
                 Explainable Skills-to-Opportunity Platform · SIH 26044
               </div>
+
+              {logoutNotice ? (
+                <div
+                  role="status"
+                  className="flex items-center gap-3 rounded-xl border border-emerald-400/30 bg-emerald-950/70 px-4 py-2 text-xs font-medium text-emerald-100 backdrop-blur-xs"
+                >
+                  <span>{logoutNotice}</span>
+                  <button
+                    type="button"
+                    onClick={() => setLogoutNotice(null)}
+                    className="font-bold text-white underline"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              ) : null}
 
               {authError ? (
                 <div
@@ -380,6 +430,13 @@ export function LandingHome({
         open={authOpen}
         initialMode={authMode}
         onClose={() => setAuthOpen(false)}
+      />
+
+      <LogoutConfirmModal
+        open={logoutConfirmOpen}
+        loading={loggingOut}
+        onCancel={() => setLogoutConfirmOpen(false)}
+        onConfirm={confirmLogout}
       />
     </>
   );

@@ -13,8 +13,12 @@ import {
   Mentorship,
   Notification,
   Opportunity,
+  PaymentTransaction,
+  PortalMessage,
+  SavedOpportunity,
   SkillEvidence,
   StudentProfile,
+  SubscriptionRecord,
   TargetRole,
   User,
 } from "@/lib/types/domain";
@@ -38,6 +42,10 @@ export interface PortalDatabase {
   feedback: Feedback[];
   notifications: Notification[];
   auditLogs: AuditLog[];
+  messages?: PortalMessage[];
+  savedOpportunities?: SavedOpportunity[];
+  subscriptions?: SubscriptionRecord[];
+  paymentTransactions?: PaymentTransaction[];
   aiCache: Record<string, { output: unknown; provenance: Record<string, unknown>; createdAt: string }>;
 }
 
@@ -645,6 +653,8 @@ export function createCleanDatabase(): PortalDatabase {
     feedback: [],
     notifications: [],
     auditLogs: [],
+    messages: [],
+    savedOpportunities: [],
     aiCache: {},
   };
 }
@@ -1666,6 +1676,8 @@ export function createInitialSeedData(): PortalDatabase {
     feedback,
     notifications,
     auditLogs,
+    messages: [],
+    savedOpportunities: [],
     aiCache: {},
   };
 }

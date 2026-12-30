@@ -4,5 +4,7 @@ node_modules/
 .env.local
 .demo-store.json
 .portal-store.json
+.evidence-files/
 coverage/
 *.log
+tsconfig.tsbuildinfo

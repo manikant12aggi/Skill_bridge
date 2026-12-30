@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb } from "@/lib/db/store";
+import { hydrateDbFromSupabase } from "@/lib/db/store";
 import {
   buildStudentSkillProfile,
   rankOpportunitiesForStudent,
@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const typeFilter = req.nextUrl.searchParams.get("type")?.trim() ?? "";
   const modeFilter = req.nextUrl.searchParams.get("workMode")?.trim() ?? "";
   const search = req.nextUrl.searchParams.get("q")?.trim().toLowerCase() ?? "";

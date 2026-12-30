@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb, saveDb } from "@/lib/db/store";
+import { hydrateDbFromSupabase, saveDb } from "@/lib/db/store";
 import { checkRateLimit } from "@/lib/auth/access-control";
 import { generateAiLearningPlan } from "@/lib/ai/gemini";
 
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = (await req.json().catch(() => ({}))) as { targetRoleId?: string };
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const profile = db.studentProfiles.find((p) => p.userId === user.id);
   const targetRoleId =
     body.targetRoleId ?? profile?.targetRoles[0] ?? "ROLE_HEALTH_DATA_ANALYST";

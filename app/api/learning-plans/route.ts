@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb, saveDb } from "@/lib/db/store";
+import { hydrateDbFromSupabase, saveDb } from "@/lib/db/store";
 import {
   completePlanItemAndRecordEvidence,
   createDeterministicLearningPlan,
@@ -15,7 +15,7 @@ export async function GET() {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const plans = db.learningPlans.filter((p) => p.userId === user.id);
   const activePlan = plans.find((p) => p.status === "active") ?? plans[0] ?? null;
 
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
   }
 
   const body = (await req.json().catch(() => ({}))) as { targetRoleId?: string };
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const profile = db.studentProfiles.find((p) => p.userId === user.id);
   const targetRoleId =
     body.targetRoleId ?? profile?.targetRoles[0] ?? "ROLE_HEALTH_DATA_ANALYST";
@@ -56,7 +56,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "planItemId is required" }, { status: 400 });
   }
 
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const result = completePlanItemAndRecordEvidence(user, body.planItemId, db);
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 403 });

@@ -11,6 +11,11 @@ export async function GET(req: NextRequest) {
   const { searchParams, origin } = req.nextUrl;
   const code = searchParams.get("code");
   const requestedRole = normalizeSignupRole(searchParams.get("role"));
+  const rawNext = searchParams.get("next");
+  const safeNext =
+    rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
+      ? rawNext
+      : null;
   const errorDescription =
     searchParams.get("error_description") ?? searchParams.get("error");
 
@@ -55,7 +60,7 @@ export async function GET(req: NextRequest) {
       typeof meta.organization === "string" ? meta.organization : undefined,
   });
 
-  const redirectPath = getDashboardPathForRole(portalUser.role);
+  const redirectPath = safeNext ?? getDashboardPathForRole(portalUser.role);
   const res = NextResponse.redirect(`${origin}${redirectPath}`);
   res.cookies.set(SESSION_USER_COOKIE, portalUser.id, {
     httpOnly: true,

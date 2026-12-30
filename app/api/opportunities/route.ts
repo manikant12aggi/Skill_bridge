@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getDb, saveDb } from "@/lib/db/store";
+import { hydrateDbFromSupabase, saveDb } from "@/lib/db/store";
 import { createOpportunitySchema } from "@/lib/validation/schemas";
 import { validateSkillIds } from "@/lib/skills/taxonomy";
-import { rankCandidatesForOpportunity } from "@/lib/matching/engine";
+import {
+  buildStudentSkillProfile,
+  rankCandidatesForOpportunity,
+  scoreOpportunityForStudent,
+} from "@/lib/matching/engine";
 
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser();
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
 
   const audience = req.nextUrl.searchParams.get("audience")?.trim() ?? "";
   const type = req.nextUrl.searchParams.get("type")?.trim() ?? "";
@@ -76,7 +80,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const db = getDb();
+  const db = await hydrateDbFromSupabase();
   const company = db.companies.find((c) => c.ownerUserId === user.id);
   const now = new Date().toISOString();
 
@@ -109,6 +113,31 @@ export async function POST(req: NextRequest) {
   };
 
   db.opportunities.unshift(newOpp);
+
+  // Send High-Match alerts (>= 75%) to eligible students
+  if (newOpp.audience === "student" || newOpp.audience === "both") {
+    for (const sp of db.studentProfiles) {
+      const summary = buildStudentSkillProfile(sp.userId, db);
+      const match = scoreOpportunityForStudent(
+        sp,
+        summary.verifiedLevels,
+        newOpp
+      );
+      if (match.eligible && match.score >= 75) {
+        db.notifications.push({
+          id: `notif-hm-${Date.now()}-${sp.userId}`,
+          userId: sp.userId,
+          type: "high_match",
+          title: `High-Match Opportunity (${match.score}%)`,
+          body: `"${newOpp.title}" at ${newOpp.companyName} matches your profile at ${match.score}%.`,
+          link: "/student",
+          isRead: false,
+          createdAt: now,
+        });
+      }
+    }
+  }
+
   db.auditLogs.push({
     id: `aud-${Date.now()}`,
     actorId: user.id,

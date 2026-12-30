@@ -74,7 +74,10 @@ export async function POST(req: NextRequest) {
         return res;
       }
 
-      if (error?.message.toLowerCase().includes("email not confirmed")) {
+      if (
+        process.env.DEMO_MODE !== "true" &&
+        error?.message.toLowerCase().includes("email not confirmed")
+      ) {
         return NextResponse.json(
           {
             error:

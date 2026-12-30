@@ -4,9 +4,9 @@ import Link from "next/link";
 export function SiteFooter() {
   return (
     <footer className="border-t border-neutral-200 bg-white text-neutral-900">
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             <div className="flex items-center gap-2">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-950 text-xs font-bold text-white">
                 SB
@@ -16,7 +16,7 @@ export function SiteFooter() {
               </span>
             </div>
             <p className="text-xs leading-relaxed text-neutral-600">
-              Unified Academia–Industry Collaboration Portal for skill mapping, verified internships, faculty pathways, and institutional readiness (SIH 26044).
+              Academia–Industry Collaboration Portal for skill mapping, verified internships, and faculty pathways.
             </p>
           </div>
 
@@ -37,12 +37,22 @@ export function SiteFooter() {
               </li>
               <li>
                 <Link href="/dashboard#opportunities" className="hover:text-neutral-950">
-                  Opportunities Directory
+                  Opportunities
                 </Link>
               </li>
               <li>
                 <Link href="/dashboard#taxonomy" className="hover:text-neutral-950">
                   Skill Taxonomy
+                </Link>
+              </li>
+              <li>
+                <Link href="/interview-coach" className="hover:text-neutral-950">
+                  AI Interview Coach
+                </Link>
+              </li>
+              <li>
+                <Link href="/pricing" className="hover:text-neutral-950">
+                  Premium &amp; Pricing
                 </Link>
               </li>
             </ul>
@@ -78,7 +88,7 @@ export function SiteFooter() {
 
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-950">
-              Trust &amp; Legal
+              Legal
             </h3>
             <ul className="mt-3 space-y-2 text-xs text-neutral-600">
               <li>
@@ -91,25 +101,12 @@ export function SiteFooter() {
                   Terms &amp; Conditions
                 </Link>
               </li>
-              <li>Deterministic eligibility gates</li>
-              <li>Data minimization (no Aadhaar stored)</li>
             </ul>
           </div>
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-neutral-200 pt-6 text-xs text-neutral-500">
-          <p>
-            © {new Date().getFullYear()} Ayush SkillBridge · Ministry of Ayush & All India Institute of Ayurveda (SIH 26044).
-          </p>
-          <div className="flex flex-wrap items-center gap-4">
-            <Link href="/privacy" className="hover:text-neutral-950">
-              Privacy Policy
-            </Link>
-            <Link href="/terms" className="hover:text-neutral-950">
-              Terms &amp; Conditions
-            </Link>
-            <span>Built on Next.js, TypeScript, Tailwind CSS &amp; PostgreSQL RLS.</span>
-          </div>
+        <div className="mt-8 border-t border-neutral-200 pt-5 text-xs text-neutral-500">
+          © {new Date().getFullYear()} Ayush SkillBridge · Ministry of Ayush &amp; All India Institute of Ayurveda (SIH 26044).
         </div>
       </div>
     </footer>

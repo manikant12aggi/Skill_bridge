@@ -2,9 +2,17 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { resetDemoDb } from "@/lib/db/store";
 import { PortalDatabase } from "@/lib/db/seed-data";
 import {
+  draftApplicationOrProposal,
+  evaluateMockInterview,
   explainMatchScore,
   extractOpportunitySkills,
+  extractResumeSkills,
   generateAiLearningPlan,
+  generateCandidateShortlistBrief,
+  generateInstitutionCurriculumAdvice,
+  generateMockInterview,
+  generatePracticeQuestionsForSkill,
+  getAiTelemetry,
   sanitizeUntrustedText,
 } from "@/lib/ai/gemini";
 import {
@@ -123,5 +131,79 @@ describe("Phase D: AI Contract & Guardrail Suite (25 Fixtures, TC-6, TC-7, TC-8)
       forceUnavailable: false,
     });
     expect(second.provenance.cached).toBe(true);
+  });
+
+  it("supports mock interview, resume parsing, candidate brief, proposal draft, practice MCQs, advisor, and telemetry fallbacks", async () => {
+    const ananya = db.studentProfiles.find((p) => p.userId === "usr-stu-ananya")!;
+    const ananyaSkills = buildStudentSkillProfile("usr-stu-ananya", db);
+    const opp = db.opportunities[0];
+    const match = scoreOpportunityForStudent(ananya, ananyaSkills.verifiedLevels, opp);
+
+    const mock = await generateMockInterview(opp, match, db, { forceUnavailable: true });
+    expect(mock.questions.length).toBeGreaterThan(0);
+
+    const evalRes = await evaluateMockInterview(
+      opp.title,
+      mock.questions[0].question,
+      "I built a Python and SQL pipeline that reduced missing records by 30%.",
+      db,
+      { forceUnavailable: true }
+    );
+    expect(evalRes.evaluation.overallScore).toBeGreaterThanOrEqual(45);
+
+    const resume = await extractResumeSkills(
+      "Built clinical NLP dashboards using Python, PostgreSQL, and Next.js.",
+      db,
+      { forceUnavailable: true }
+    );
+    expect(resume.skills.some((s) => s.skillId === "PROG_PYTHON")).toBe(true);
+
+    const brief = await generateCandidateShortlistBrief(
+      opp,
+      [
+        {
+          name: "Ananya Sharma",
+          score: 88,
+          eligible: true,
+          verifiedEvidenceCount: 3,
+          missingSkills: [],
+          matchedSkills: ["PROG_PYTHON"],
+        },
+      ],
+      db,
+      { forceUnavailable: true }
+    );
+    expect(brief.brief.topRecommendations.length).toBe(1);
+
+    const draft = await draftApplicationOrProposal(
+      {
+        role: "student",
+        userName: "Ananya Sharma",
+        opportunity: opp,
+        verifiedSkills: ["Python", "SQL"],
+      },
+      db,
+      { forceUnavailable: true }
+    );
+    expect(draft.draft.length).toBeGreaterThan(20);
+
+    const practice = await generatePracticeQuestionsForSkill("PROG_PYTHON", db, {
+      forceUnavailable: true,
+    });
+    expect(practice.questions.length).toBeGreaterThan(0);
+
+    const advisor = await generateInstitutionCurriculumAdvice(
+      {
+        averageReadinessScore: 68,
+        topSkillGaps: [{ canonicalName: "Biostatistics", affectedStudents: 4, avgGap: 24 }],
+        industryDemand: [{ canonicalName: "Python", demandCount: 6 }],
+      },
+      db,
+      { forceUnavailable: true }
+    );
+    expect(advisor.advice.recommendations.length).toBeGreaterThan(0);
+
+    const telemetry = getAiTelemetry(db);
+    expect(telemetry.fallbackCalls).toBeGreaterThanOrEqual(7);
   });
 });
