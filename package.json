@@ -1,0 +1,44 @@
+{
+  "name": "academia-industry-portal",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:phase-a": "vitest run tests/unit/phase-a.test.ts",
+    "test:phase-b": "vitest run tests/unit/phase-b.test.ts",
+    "test:phase-c": "vitest run tests/unit/phase-c.test.ts",
+    "test:ai": "vitest run tests/ai/",
+    "test:security": "vitest run tests/unit/security.test.ts",
+    "test:eval": "vitest run tests/unit/model-eval.test.ts"
+  },
+  "dependencies": {
+    "@hugeicons/core-free-icons": "^4.5.2",
+    "@hugeicons/react": "^1.1.11",
+    "@supabase/ssr": "^0.9.0",
+    "@supabase/supabase-js": "^2.100.0",
+    "clsx": "^2.1.1",
+    "gsap": "^3.15.1",
+    "lucide-react": "^0.575.0",
+    "motion": "^15.0.3",
+    "next": "^16.1.6",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.18",
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^5.1.1",
+    "tailwindcss": "^4.1.18",
+    "typescript": "^5.7.3",
+    "vitest": "^4.0.18"
+  }
+}
